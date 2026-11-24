@@ -682,21 +682,81 @@ async function loadDocuments() {
     catalogLoading.value = false;
   }
 }
-function selectFiles(key, event) {
-  const files = [...(event.target.files || [])];
+async function compressImageIfNeeded(file) {
   if (
-    files.some(
+    !["image/jpeg", "image/png"].includes(file.type) ||
+    file.size <= 1_500_000 ||
+    typeof document === "undefined"
+  ) {
+    return file;
+  }
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const maxDim = 2000;
+      let { width, height } = img;
+      if (width > maxDim || height > maxDim) {
+        const scale = Math.min(maxDim / width, maxDim / height);
+        width = Math.max(1, Math.round(width * scale));
+        height = Math.max(1, Math.round(height * scale));
+      }
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
+        resolve(file);
+        return;
+      }
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, width, height);
+      ctx.drawImage(img, 0, 0, width, height);
+      canvas.toBlob(
+        (blob) => {
+          if (!blob || blob.size >= file.size) {
+            resolve(file);
+            return;
+          }
+          const nextName = file.name.replace(/\.(png|jpe?g)$/i, "") + ".jpg";
+          resolve(new File([blob], nextName, { type: "image/jpeg" }));
+        },
+        "image/jpeg",
+        0.82,
+      );
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      resolve(file);
+    };
+    img.src = url;
+  });
+}
+async function selectFiles(key, event) {
+  const rawFiles = [...(event.target.files || [])];
+  if (
+    rawFiles.some(
       (file) =>
         file.size < 1 ||
-        file.size > 5 * 1024 * 1024 ||
-        !["application/pdf", "image/jpeg", "image/png"].includes(file.type),
+        !["application/pdf", "image/jpeg", "image/png"].includes(file.type) ||
+        (file.type === "application/pdf" && file.size > 4 * 1024 * 1024) ||
+        file.size > 15 * 1024 * 1024,
     )
   ) {
-    error.value = "Utilisez des PDF, JPEG ou PNG de 5 Mo maximum.";
+    error.value =
+      "Utilisez des PDF (4 Mo maximum par fichier) ou des images JPEG / PNG.";
     event.target.value = "";
     return;
   }
-  selectedFiles.value[key] = files;
+  const processed = await Promise.all(rawFiles.map(compressImageIfNeeded));
+  if (processed.some((file) => file.size > 4 * 1024 * 1024)) {
+    error.value =
+      "Un fichier dépasse la taille maximale autorisée de 4 Mo par pièce.";
+    event.target.value = "";
+    return;
+  }
+  selectedFiles.value[key] = processed;
   error.value = "";
 }
 async function continueRegistration() {

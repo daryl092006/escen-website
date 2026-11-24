@@ -104,10 +104,51 @@ export const useCandidatureStore = defineStore('candidature', {
       this.error = null
       try {
         const { $axios } = useNuxtApp()
-        const response = await $axios.post(`/public/candidature/${draftToken}/etape3-documents`, formData, {
-          headers: { 'Content-Type': 'multipart/form-data', 'Accept': 'application/json' }
-        })
-        return response.data
+        const metaEntries: Array<[string, FormDataEntryValue]> = []
+        const fileEntries: Array<[string, File]> = []
+        let totalFileBytes = 0
+        for (const [key, value] of formData.entries()) {
+          if (typeof File !== 'undefined' && value instanceof File) {
+            fileEntries.push([key, value])
+            totalFileBytes += value.size
+          } else {
+            metaEntries.push([key, value])
+          }
+        }
+        const MAX_BATCH_BYTES = 3_200_000
+        if (fileEntries.length <= 1 || totalFileBytes <= MAX_BATCH_BYTES) {
+          const response = await $axios.post(`/public/candidature/${draftToken}/etape3-documents`, formData, {
+            timeout: 60000,
+            headers: { 'Content-Type': 'multipart/form-data', 'Accept': 'application/json' }
+          })
+          return response.data
+        }
+        const batches: Array<Array<[string, File]>> = []
+        let currentBatch: Array<[string, File]> = []
+        let currentBytes = 0
+        for (const entry of fileEntries) {
+          const fileSize = entry[1].size
+          if (currentBatch.length > 0 && currentBytes + fileSize > MAX_BATCH_BYTES) {
+            batches.push(currentBatch)
+            currentBatch = []
+            currentBytes = 0
+          }
+          currentBatch.push(entry)
+          currentBytes += fileSize
+        }
+        if (currentBatch.length > 0) batches.push(currentBatch)
+        let lastData: any = null
+        for (const batch of batches) {
+          const chunkData = new FormData()
+          for (const [k, v] of metaEntries) chunkData.append(k, v)
+          for (const [k, file] of batch) chunkData.append(k, file)
+          const response = await $axios.post(`/public/candidature/${draftToken}/etape3-documents`, chunkData, {
+            timeout: 60000,
+            headers: { 'Content-Type': 'multipart/form-data', 'Accept': 'application/json' }
+          })
+          lastData = response.data
+        }
+        return lastData
       } catch (error: any) {
         this.error = error.response?.data?.errors || error.response?.data?.message || "Erreur lors de l'envoi des documents"
         throw error
@@ -122,6 +163,7 @@ export const useCandidatureStore = defineStore('candidature', {
       try {
         const { $axios } = useNuxtApp()
         const response = await $axios.post(`/public/candidature/${draftToken}/etape4-finaliser`, formData, {
+          timeout: 60000,
           headers: { 'Content-Type': 'multipart/form-data', 'Accept': 'application/json' }
         })
         return response.data
