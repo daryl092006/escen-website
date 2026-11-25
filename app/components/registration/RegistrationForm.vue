@@ -740,19 +740,19 @@ async function selectFiles(key, event) {
       (file) =>
         file.size < 1 ||
         !["application/pdf", "image/jpeg", "image/png"].includes(file.type) ||
-        (file.type === "application/pdf" && file.size > 4 * 1024 * 1024) ||
+        (file.type === "application/pdf" && file.size > 5 * 1024 * 1024) ||
         file.size > 15 * 1024 * 1024,
     )
   ) {
     error.value =
-      "Utilisez des PDF (4 Mo maximum par fichier) ou des images JPEG / PNG.";
+      "Utilisez des PDF (5 Mo maximum par fichier) ou des images JPEG / PNG.";
     event.target.value = "";
     return;
   }
   const processed = await Promise.all(rawFiles.map(compressImageIfNeeded));
-  if (processed.some((file) => file.size > 4 * 1024 * 1024)) {
+  if (processed.some((file) => file.size > 5 * 1024 * 1024)) {
     error.value =
-      "Un fichier dépasse la taille maximale autorisée de 4 Mo par pièce.";
+      "Un fichier dépasse la taille maximale autorisée de 5 Mo par pièce.";
     event.target.value = "";
     return;
   }
