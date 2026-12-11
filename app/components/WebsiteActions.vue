@@ -1,4 +1,5 @@
 <template>
+  <WebsitePopup />
   <a href="https://api.whatsapp.com/send?phone=22898012727" target="_blank" rel="noopener noreferrer" class="website-adviser" aria-label="Échanger avec ESCEN sur WhatsApp">WhatsApp · ESCEN</a>
 </template>
 <style scoped>
